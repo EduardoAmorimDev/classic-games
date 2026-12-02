@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Pong Online</title>
+  <style>
+    body { margin: 0; min-height: 100vh; display: grid; place-content: center; gap: 8px;
+           background: #000; color: #ccc; font-family: monospace; }
+    canvas { background: #111; max-width: 100vw; }
+  </style>
+</head>
+<body>
+  <canvas id="c"></canvas>
+  <p id="info">Conectando...</p>
+  <script type="module">
+    import { W, H, PADDLE_W, PADDLE_H, PADDLE_MARGIN, BALL_SIZE } from './game.js';
+
+    const canvas = document.getElementById('c');
+    canvas.width = W;
+    canvas.height = H;
+    const ctx = canvas.getContext('2d');
+    const info = document.getElementById('info');
+
+    const keyMap = { ArrowUp: 'up', w: 'up', ArrowDown: 'down', s: 'down' };
+    const keys = { up: false, down: false };
+    let state = null;
+
+    const ws = new WebSocket(`ws://${location.host}`);
+    ws.onmessage = (e) => {
+      const msg = JSON.parse(e.data);
+      if (msg.type === 'welcome') {
+        info.textContent = msg.side
+          ? `Você é o jogador da ${msg.side === 'left' ? 'esquerda' : 'direita'} (↑/↓ ou W/S)`
+          : 'Sala cheia: você está assistindo';
+      }
+      if (msg.type === 'state') state = msg;
+    };
+    ws.onclose = () => { info.textContent = 'Desconectado do servidor'; };
+
+    function setKey(e, pressed) {
+      const k = keyMap[e.key];
+      // why: holding a key fires keydown repeatedly; only real changes are sent
+      if (!k || keys[k] === pressed) return;
+      e.preventDefault();
+      keys[k] = pressed;
+      if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'input', ...keys }));
+    }
+    addEventListener('keydown', (e) => setKey(e, true));
+    addEventListener('keyup', (e) => setKey(e, false));
+
+    function draw() {
+      requestAnimationFrame(draw);
+      if (!state) return;
+      ctx.clearRect(0, 0, W, H);
+      ctx.fillStyle = '#eee';
+      ctx.fillRect(PADDLE_MARGIN, state.paddles.left, PADDLE_W, PADDLE_H);
+      ctx.fillRect(W - PADDLE_MARGIN - PADDLE_W, state.paddles.right, PADDLE_W, PADDLE_H);
+      ctx.fillRect(state.ball.x - BALL_SIZE / 2, state.ball.y - BALL_SIZE / 2, BALL_SIZE, BALL_SIZE);
+      ctx.font = '32px monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText(`${state.score.left}   ${state.score.right}`, W / 2, 40);
+    }
+    draw();
+  </script>
+</body>
+</html>
